@@ -99,7 +99,7 @@
   <div class="hud">
     <div class="hud-group">
       <div class="title">TRAIN SWITCH RACE</div>
-      <div class="controls-hint">Click junctions or press <b>1</b> / <b>2</b> to switch • <b>R</b> to restart</div>
+      <div class="controls-hint">Click levers or press <b>1</b> / <b>2</b> to switch • <b>R</b> to restart</div>
     </div>
     <div class="hud-group">
       <div class="stat">
@@ -110,6 +110,7 @@
         <span class="stat-label">Timer</span>
         <span class="stat-value" id="timerVal">0.0s</span>
       </div>
+      <button id="continueBtn" type="button" style="display:none; background:#10b981; color:#0f172a; border:none; padding:8px 16px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;">Continue</button>
       <button id="restartBtn" type="button">Restart</button>
     </div>
   </div>
@@ -121,6 +122,7 @@
     const ctx = canvas.getContext("2d");
     const scoreEl = document.getElementById("scoreVal");
     const timerEl = document.getElementById("timerVal");
+    const continueBtn = document.getElementById("continueBtn");
     const restartBtn = document.getElementById("restartBtn");
 
     const W = canvas.width;
@@ -133,6 +135,7 @@
     let lastTime = 0;
     let gameOver = false;
     let winner = null; // "blue" | "red"
+    let decisionJunctionIndex = null; // index of junction currently paused for decision
     let statusMessage = "Switch junctions to take the SHORT route and beat the Red Rival!";
 
     // Two short-or-long junctions for the Blue track
@@ -143,6 +146,7 @@
         x: 180,
         y: 190,
         mergeX: 430,
+        decided: false,
         mode: "long", // starts on "long" so player has a reason to switch to "short"
         shortPts: [
           { x: 180, y: 190 },
@@ -161,6 +165,7 @@
         x: 500,
         y: 190,
         mergeX: 770,
+        decided: false,
         mode: "long",
         shortPts: [
           { x: 500, y: 190 },
@@ -265,8 +270,12 @@
       elapsedTime = 0;
       gameOver = false;
       winner = null;
+      decisionJunctionIndex = null;
+      continueBtn.style.display = "none";
       junctions[0].mode = "long";
+      junctions[0].decided = false;
       junctions[1].mode = "long";
+      junctions[1].decided = false;
       blueTrain.distance = 0;
       redTrain.distance = 0;
       redTrain.speed = 128 + Math.random() * 14;
@@ -311,12 +320,25 @@
       }
     });
 
+    function continueFromDecision() {
+      if (decisionJunctionIndex === null) return;
+      junctions[decisionJunctionIndex].decided = true;
+      decisionJunctionIndex = null;
+      continueBtn.style.display = "none";
+      statusMessage = "Racing! Watch the next junction.";
+    }
+
     window.addEventListener("keydown", (e) => {
       if (e.key === "1") toggleJunction(0);
       else if (e.key === "2") toggleJunction(1);
+      else if ((e.key === " " || e.key === "Enter") && decisionJunctionIndex !== null) {
+        e.preventDefault();
+        continueFromDecision();
+      }
       else if (e.key.toLowerCase() === "r") resetRace(true);
     });
 
+    continueBtn.addEventListener("click", continueFromDecision);
     restartBtn.addEventListener("click", () => resetRace(true));
 
     // Drawing helpers
@@ -435,6 +457,21 @@
       ctx.fillText(statusMessage, W / 2, H - 19);
       ctx.restore();
 
+      if (!gameOver && decisionJunctionIndex !== null) {
+        const j = junctions[decisionJunctionIndex];
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
+        ctx.fillRect(0, 0, W, H - 38);
+        ctx.fillStyle = "#facc15";
+        ctx.font = "800 26px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`DECISION AT JUNCTION ${j.id} — FROZEN`, W / 2, 46);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "15px system-ui, sans-serif";
+        ctx.fillText(`Press ${j.id} or click lever ${j.id} to switch (${j.mode.toUpperCase()}), then click Continue or press Space`, W / 2, 74);
+        ctx.restore();
+      }
+
       if (!gameOver) return;
 
       ctx.save();
@@ -461,7 +498,7 @@
     }
 
     function update(dt) {
-      if (gameOver) return;
+      if (gameOver || decisionJunctionIndex !== null) return;
 
       elapsedTime += dt;
       blueTrain.distance += blueTrain.speed * dt;
@@ -479,6 +516,18 @@
       redTrain.x = redPos.x;
       redTrain.y = redPos.y;
       redTrain.angle = redPos.angle;
+
+      // Freeze both trains and clock at each junction decision until Continue
+      for (let i = 0; i < junctions.length; i++) {
+        const j = junctions[i];
+        if (!j.decided && blueTrain.x >= j.x - 12 && blueTrain.x < j.mergeX) {
+          decisionJunctionIndex = i;
+          continueBtn.style.display = "inline-block";
+          statusMessage = `Frozen at Junction ${j.id}: choose SHORT or LONG, then click Continue.`;
+          updateHUD();
+          return;
+        }
+      }
 
       if (blueTrain.x >= FINISH_X) {
         gameOver = true;
