@@ -278,7 +278,7 @@
       junctions[1].decided = false;
       blueTrain.distance = 0;
       redTrain.distance = 0;
-      redTrain.speed = 128 + Math.random() * 14;
+      redTrain.speed = 133; // Tuned between Blue's short (~5.9s) and long (~7.3s) routes
       statusMessage = "Switch junctions to take the SHORT route and beat the Red Rival!";
       updateHUD();
     }
@@ -529,16 +529,35 @@
         }
       }
 
-      if (blueTrain.x >= FINISH_X) {
+      const blueNoseX = blueTrain.x + Math.cos(blueTrain.angle) * 20;
+      const redNoseX = redTrain.x + Math.cos(redTrain.angle) * 20;
+      const blueCrossed = blueNoseX >= FINISH_X;
+      const redCrossed = redNoseX >= FINISH_X;
+
+      if (blueCrossed && redCrossed) {
+        if (Math.abs(blueNoseX - redNoseX) < 2) {
+          statusMessage = "PHOTO FINISH TIE! Replaying race...";
+          resetRace(true);
+          return;
+        }
+        gameOver = true;
+        winner = blueNoseX > redNoseX ? "blue" : "red";
+      } else if (blueCrossed) {
         gameOver = true;
         winner = "blue";
-        const timeBonus = Math.max(10, Math.round(100 - elapsedTime * 5));
-        score += 100 + timeBonus;
-        statusMessage = "Victory! Blue Express crossed the finish stripe first.";
-      } else if (redTrain.x >= FINISH_X) {
+      } else if (redCrossed) {
         gameOver = true;
         winner = "red";
-        statusMessage = "Red Rival reached the finish stripe first. Try switching faster!";
+      }
+
+      if (gameOver) {
+        if (winner === "blue") {
+          const timeBonus = Math.max(10, Math.round(100 - elapsedTime * 5));
+          score += 100 + timeBonus;
+          statusMessage = "Victory! Blue Express nose crossed the finish stripe first.";
+        } else {
+          statusMessage = "Red Rival nose crossed first. Try switching faster!";
+        }
       }
 
       updateHUD();
@@ -558,6 +577,11 @@
 
       // Draw active Blue and Red tracks
       drawTrack(getBluePath(), "#3b82f6", false, 8);
+      // Highlight the selected rail at each junction
+      junctions.forEach((j) => {
+        const selectedPts = j.mode === "short" ? j.shortPts : j.longPts;
+        drawTrack(selectedPts, "#38bdf8", false, 12);
+      });
       drawTrack(getRedPath(), "#ef4444", false, 8);
 
       // Shared finish stripe
