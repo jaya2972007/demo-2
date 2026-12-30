@@ -103,6 +103,10 @@
     </div>
     <div class="hud-group">
       <div class="stat">
+        <span class="stat-label">Level</span>
+        <span class="stat-value" id="levelVal">1</span>
+      </div>
+      <div class="stat">
         <span class="stat-label">Score</span>
         <span class="stat-value" id="scoreVal">0</span>
       </div>
@@ -111,6 +115,8 @@
         <span class="stat-value" id="timerVal">0.0s</span>
       </div>
       <button id="continueBtn" type="button" style="display:none; background:#10b981; color:#0f172a; border:none; padding:8px 16px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;">Continue</button>
+      <button id="level2Btn" type="button" style="display:none; background:#f59e0b; color:#0f172a; border:none; padding:8px 14px; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer;">Level 2</button>
+      <button id="retryBtn" type="button" style="background:#475569; color:#ffffff; border:none; padding:8px 14px; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer;">Retry</button>
       <button id="restartBtn" type="button">Restart</button>
     </div>
   </div>
@@ -120,9 +126,12 @@
   <script>
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
+    const levelEl = document.getElementById("levelVal");
     const scoreEl = document.getElementById("scoreVal");
     const timerEl = document.getElementById("timerVal");
     const continueBtn = document.getElementById("continueBtn");
+    const level2Btn = document.getElementById("level2Btn");
+    const retryBtn = document.getElementById("retryBtn");
     const restartBtn = document.getElementById("restartBtn");
 
     const W = canvas.width;
@@ -130,6 +139,8 @@
     const FINISH_X = 875;
 
     // Game state
+    let currentLevel = 1;
+    let level2Unlocked = false;
     let score = 0;
     let elapsedTime = 0;
     let lastTime = 0;
@@ -265,8 +276,14 @@
       ];
     }
 
-    function resetRace(keepScore = true) {
-      if (!keepScore) score = 0;
+    function resetRace(keepScore = true, targetLevel = currentLevel) {
+      currentLevel = targetLevel;
+      if (!keepScore) {
+        score = 0;
+        level2Unlocked = false;
+        currentLevel = 1;
+        level2Btn.style.display = "none";
+      }
       elapsedTime = 0;
       gameOver = false;
       winner = null;
@@ -278,12 +295,13 @@
       junctions[1].decided = false;
       blueTrain.distance = 0;
       redTrain.distance = 0;
-      redTrain.speed = 133; // Tuned between Blue's short (~5.9s) and long (~7.3s) routes
-      statusMessage = "Switch junctions to take the SHORT route and beat the Red Rival!";
+      redTrain.speed = currentLevel === 2 ? 140 : 133;
+      statusMessage = `Level ${currentLevel}: Switch junctions to take the SHORT route and beat the Red Rival!`;
       updateHUD();
     }
 
     function updateHUD() {
+      levelEl.textContent = currentLevel;
       scoreEl.textContent = score;
       timerEl.textContent = `${elapsedTime.toFixed(1)}s`;
     }
@@ -339,7 +357,9 @@
     });
 
     continueBtn.addEventListener("click", continueFromDecision);
-    restartBtn.addEventListener("click", () => resetRace(true));
+    level2Btn.addEventListener("click", () => resetRace(true, 2));
+    retryBtn.addEventListener("click", () => resetRace(true, currentLevel));
+    restartBtn.addEventListener("click", () => resetRace(false, 1));
 
     // Drawing helpers
     function drawTrack(pts, color, isDashed = false, lineWidth = 8) {
@@ -554,9 +574,15 @@
         if (winner === "blue") {
           const timeBonus = Math.max(10, Math.round(100 - elapsedTime * 5));
           score += 100 + timeBonus;
-          statusMessage = "Victory! Blue Express nose crossed the finish stripe first.";
+          if (currentLevel === 1 && !level2Unlocked) {
+            level2Unlocked = true;
+            level2Btn.style.display = "inline-block";
+            statusMessage = "Victory! Level 2 unlocked — click Level 2 or Retry!";
+          } else {
+            statusMessage = `Victory on Level ${currentLevel}! Blue Express nose crossed first.`;
+          }
         } else {
-          statusMessage = "Red Rival nose crossed first. Try switching faster!";
+          statusMessage = "Red Rival nose crossed first. Click Retry to try again!";
         }
       }
 
